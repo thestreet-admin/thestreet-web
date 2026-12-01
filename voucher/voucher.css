@@ -2,6 +2,11 @@
    Màu thương hiệu: xanh #005034, vàng #FCB813, đỏ #DA2430, đen #000000 */
 #ts-voucher-app{--g:#005034;--g2:#003322;--gl:#F0F7F3;--y:#FCB813;--yl:#FFF1CC;--r:#DA2430;--ink:#000;--mut:#5b6b63;
   font-family:Arial,Helvetica,sans-serif;color:var(--ink);text-align:left;line-height:1.5;font-size:16px}
+/* Theme WordPress/Elementor hay áp phông riêng (chữ đậm, hẹp) thẳng lên label, input, button, h1–h6 → khóa Arial cho mọi phần tử bên trong */
+#ts-voucher-app,#ts-voucher-app *{font-family:Arial,Helvetica,sans-serif!important;text-transform:none;letter-spacing:normal;font-style:normal}
+#ts-voucher-app input,#ts-voucher-app select,#ts-voucher-app textarea,#ts-voucher-app button{line-height:1.35}
+#ts-voucher-app label{font-weight:700}
+#ts-voucher-app .tsv-code,#ts-voucher-app .tsv-code *{font-family:"Courier New",Consolas,monospace!important}
 #ts-voucher-app *{box-sizing:border-box}
 #ts-voucher-app .tsv-wrap{max-width:460px;margin:24px auto;padding:0 12px}
 #ts-voucher-app .tsv-card{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 6px 28px rgba(0,80,52,.16)}
