@@ -28,6 +28,7 @@
 #ts-voucher-app .tsv-main{width:100%;padding:15px;font-size:17px;letter-spacing:1px;background:var(--r)}
 #ts-voucher-app .tsv-ghost{background:var(--gl);color:var(--g)}
 #ts-voucher-app .tsv-list{display:grid;gap:10px}
+#ts-voucher-app .tsv-queue{background:var(--yl);color:var(--g2);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 #ts-voucher-app .tsv-err{background:#fdecec;color:var(--r);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 #ts-voucher-app .tsv-notice{text-align:center;padding:6px 0 16px}
 #ts-voucher-app .tsv-notice h3{margin:6px 0;color:var(--g);font-size:18px}

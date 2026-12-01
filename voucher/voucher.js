@@ -34,7 +34,7 @@
     k: (params.get("k") || "").trim().toLowerCase(),
     campaign: null, channels: [], campaigns: [],
     name: "", phone: "", channel: "", agree: false,
-    sending: false, err: "", errCode: "", result: null, loadErr: ""
+    sending: false, tries: 0, err: "", errCode: "", result: null, loadErr: "", poolEmpty: false
   };
 
   /* ======================= TIỆN ÍCH ======================= */
@@ -50,14 +50,23 @@
     return /^0[35789]\d{8}$/.test(p);
   }
 
+  // Lúc quá đông, Google có thể trả trang lỗi HTML (quá 30 lượt chạy cùng lúc) hoặc mất kết nối → coi như "bận", được thử lại
+  async function readJson(res) {
+    const text = await res.text();
+    try { return JSON.parse(text); }
+    catch (e) { const err = new Error("not json"); err.code = "NET"; throw err; }
+  }
   async function getApi(cd) {
     const res = await fetch(API_URL + (cd ? "?cd=" + encodeURIComponent(cd) : ""), { method: "GET" });
-    return res.json();
+    return readJson(res);
   }
   async function postApi(body) {
     const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
-    return res.json();
+    return readJson(res);
   }
+  const QUEUE_MS = 45000;                                // tự xếp hàng thử lại tối đa ~45 giây
+  const BACKOFF = [1200, 2000, 3000, 4500, 6000, 8000, 10000, 12000];
+  function retryable(r) { return !r || r.code === "BUSY" || r.code === "NET" || r.code === "SERVER"; }
 
   /* ======================= GIAO DIỆN ======================= */
   function shell(inner) {
@@ -94,14 +103,15 @@
         (r.campaign.closesAt ? '<p class="tsv-small">Chương trình kết thúc lúc ' + fmtDate(r.campaign.closesAt) + '.</p>' : "");
     } else if (st.screen === "form") {
       const status = c.status;
-      const allOut = st.channels.length > 0 && st.channels.every(x => x.soldOut);
+      const allOut = st.poolEmpty || (st.channels.length > 0 && st.channels.every(x => x.soldOut));
       const fixed = st.channels.find(x => x.code === st.k);
       const blocked = status === "upcoming" ? notice("⏰", "Chương trình chưa bắt đầu", "Mở lúc " + fmtDate(c.opensAt) + ".")
         : status !== "open" ? notice("🙏", "Chương trình đã kết thúc", "Cảm ơn bạn đã quan tâm. Nếu đã nhận mã, nhập SĐT và họ tên bên dưới để xem lại.")
         : !st.channels.length ? notice("🙏", "Chương trình chưa mở nhận mã", "")
-        : fixed && fixed.soldOut ? notice("😢", "Mã ưu đãi đã được nhận hết", "Mã dành cho " + esc(fixed.name) + " đã hết. Hẹn gặp bạn ở chương trình sau!")
-        : allOut ? notice("😢", "Mã ưu đãi đã được nhận hết", "Hẹn gặp bạn ở chương trình sau!") : "";
-      const showPick = !fixed && st.channels.length > 1 && status === "open";
+        : allOut ? notice("😢", "Mã ưu đãi đã được nhận hết", "Hẹn gặp bạn ở chương trình sau! Nếu bạn đã nhận mã, nhập SĐT và họ tên bên dưới để xem lại.")
+        : fixed && fixed.soldOut ? notice("😢", "Mã ưu đãi đã được nhận hết", "Mã dành cho " + esc(fixed.name) + " đã hết. Hẹn gặp bạn ở chương trình sau! Nếu bạn đã nhận mã, nhập SĐT và họ tên bên dưới để xem lại.") : "";
+      const lookupOnly = status !== "open" || allOut || (fixed && fixed.soldOut);
+      const showPick = !fixed && st.channels.length > 1 && !lookupOnly;
       h = campaignBlock(c) + blocked +
         '<form class="tsv-form" novalidate>' +
         '<label>Họ và tên<input name="name" type="text" autocomplete="name" maxlength="80" value="' + esc(st.name) + '" placeholder="Nguyễn Văn A"></label>' +
@@ -112,8 +122,9 @@
         '<div class="tsv-hp" aria-hidden="true"><label>Website<input name="website" type="text" tabindex="-1" autocomplete="off"></label></div>' +
         '<label class="tsv-check"><input name="agree" type="checkbox"' + (st.agree ? " checked" : "") + '> <span>Tôi đồng ý để THE STREET lưu họ tên và số điện thoại nhằm cấp, xác nhận mã ưu đãi và liên hệ về chương trình.</span></label>' +
         (st.err ? '<div class="tsv-err">' + esc(st.err) + '</div>' : "") +
+        (st.sending && st.tries > 0 ? '<div class="tsv-queue">Đang có nhiều người nhận mã cùng lúc. Bạn đang được xếp hàng, vui lòng giữ nguyên trang này.</div>' : "") +
         '<button class="tsv-btn tsv-main" type="submit"' + (st.sending ? " disabled" : "") + '>' +
-          (st.sending ? "⏳ Đang xử lý..." : status === "open" ? "NHẬN MÃ ƯU ĐÃI" : "XEM LẠI MÃ ĐÃ NHẬN") + '</button>' +
+          (st.sending ? (st.tries > 0 ? "⏳ Đang xếp hàng… (lần " + (st.tries + 1) + ")" : "⏳ Đang xử lý...") : lookupOnly ? "XEM LẠI MÃ ĐÃ NHẬN" : "NHẬN MÃ ƯU ĐÃI") + '</button>' +
         '</form>';
     }
     root.innerHTML = '<div class="tsv-wrap">' + shell(h) + '</div>';
@@ -153,19 +164,33 @@
     if (st.err) return render();
     const fixed = st.channels.find(x => x.code === st.k);
     const channel = fixed ? fixed.code : (st.channels.length === 1 ? st.channels[0].code : st.channel);
-    st.sending = true; render();
+    st.sending = true; st.tries = 0; render();
+    // Đông người: server báo BUSY / Google từ chối / mất kết nối → tự xếp hàng thử lại, giãn dần, tối đa ~45 giây.
+    // Thử lại an toàn: mỗi SĐT chỉ nhận 1 mã, lần sau trả đúng mã lần trước (nếu lần trước thực ra đã thành công).
+    const body = { action: "claim", campaign: st.campaign.code, channel, name: st.name, phone: st.phone, agree: st.agree, website: hp ? hp.value : "" };
+    const started = Date.now();
     let r = null;
-    for (let i = 0; i < 4; i++) {          // nhiều người nhận cùng lúc → server báo BUSY, tự thử lại
-      try { r = await postApi({ action: "claim", campaign: st.campaign.code, channel, name: st.name, phone: st.phone, agree: st.agree, website: hp ? hp.value : "" }); }
-      catch (e) { r = { result: "error", code: "NET", error: "Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại." }; }
-      if (!(r && r.code === "BUSY")) break;
-      await sleep(1500 + Math.random() * 1500);
+    for (;;) {
+      try { r = await postApi(body); }
+      catch (e) { r = { result: "error", code: "NET" }; }
+      if (!retryable(r) || Date.now() - started > QUEUE_MS) break;
+      const wait = BACKOFF[Math.min(st.tries, BACKOFF.length - 1)] * (0.7 + Math.random() * 0.6);
+      st.tries++; render();
+      await sleep(wait);
     }
-    st.sending = false;
-    if (r && r.result === "success") { st.result = r; st.screen = "done"; }
-    else {
-      st.err = (r && r.error) || "Có lỗi xảy ra, vui lòng thử lại.";
-      if (r && r.code === "SOLD_OUT") { const ch = st.channels.find(x => x.code === channel); if (ch) ch.soldOut = true; }
+    const queued = st.tries > 0;
+    st.sending = false; st.tries = 0;
+    if (r && r.result === "success") {
+      if (queued && r.already) r.already = false;   // lần thử trước thực ra đã nhận được → vẫn là mã mới của khách
+      st.result = r; st.screen = "done";
+    } else if (retryable(r)) {
+      st.err = "Hiện có quá nhiều người nhận mã cùng lúc. Bạn vui lòng bấm lại sau ít phút. Nếu bạn đã nhận được mã, bấm lại sẽ hiện đúng mã đó.";
+    } else {
+      st.err = r.error || "Có lỗi xảy ra, vui lòng thử lại.";
+      if (r.code === "SOLD_OUT") {
+        if (r.scope === "campaign") st.poolEmpty = true;
+        else { const ch = st.channels.find(x => x.code === channel); if (ch) ch.soldOut = true; }
+      }
     }
     render();
   }
@@ -174,7 +199,11 @@
     st.screen = "loading"; render();
     if (!API_URL) { st.screen = "error"; st.loadErr = "Trang chưa được cấu hình máy chủ."; return render(); }
     try {
-      const d = await getApi(st.cd);
+      let d = null;
+      for (let i = 0; ; i++) {                          // đông người lúc mở link → thử lại vài lần
+        try { d = await getApi(st.cd); break; }
+        catch (e) { if (i >= 3) throw e; await sleep(1000 + i * 1500 + Math.random() * 1000); }
+      }
       if (!d.ok) {
         st.screen = "error";
         st.loadErr = d.code === "NOT_FOUND" ? "Không tìm thấy chương trình. Vui lòng kiểm tra lại đường link." : (d.error || "Lỗi máy chủ.");
@@ -185,11 +214,11 @@
         if (st.campaigns.length === 1) { st.cd = st.campaigns[0].code; return load(); }
         st.screen = "pick";
       } else {
-        st.campaign = d.campaign; st.channels = d.channels || []; st.screen = "form";
+        st.campaign = d.campaign; st.channels = d.channels || []; st.poolEmpty = !!d.poolEmpty; st.screen = "form";
         if (st.k && !st.channels.some(x => x.code === st.k)) st.k = "";   // link kênh cũ/sai → cho khách chọn
       }
     } catch (e) {
-      st.screen = "error"; st.loadErr = "Không kết nối được máy chủ. Vui lòng kiểm tra mạng.";
+      st.screen = "error"; st.loadErr = "Không kết nối được máy chủ. Có thể đang quá đông người truy cập, vui lòng bấm Thử lại sau ít giây.";
     }
     render();
   }
