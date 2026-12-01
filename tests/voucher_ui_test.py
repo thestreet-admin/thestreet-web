@@ -16,8 +16,10 @@ ADM = next(s for s in snips if 'id="ts-voucher-admin"' in s)
 def with_api(snippet, idv): return snippet.replace('id="' + idv + '"', 'id="' + idv + '" data-api="' + API + '"', 1)
 def wordpress(h): return h.replace("&", "&#038;")
 def elementor(w):
-    return f"""<!doctype html><html><head><meta charset="utf-8"><style>.hide-desktop{{display:none}}</style></head><body>
-<div class="hide-desktop">{w}</div><div class="show">{w}</div></body></html>"""
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>.hide-desktop{{display:none}}
+/* giả lập theme WordPress áp phông riêng lên từng loại phần tử */
+.elementor-kit-5 h2,.elementor-kit-5 h3,.elementor-kit-5 label,.elementor-kit-5 input,.elementor-kit-5 textarea,.elementor-kit-5 button,.elementor-kit-5 p{{font-family:Impact,fantasy;letter-spacing:2px;text-transform:uppercase}}</style></head><body>
+<div class="elementor-kit-5"><div class="hide-desktop">{w}</div><div class="show">{w}</div></div></body></html>"""
 def serve_repo(route):
     path = route.request.url[len(PAGES):].split("?")[0]
     f = ROOT / path
@@ -84,6 +86,13 @@ def api(route):
 
 QR_STUB = "window.qrcode=function(){return{addData:function(){},make:function(){},getModuleCount:function(){return 21},isDark:function(r,c){return (r*c)%3===0}}};"
 
+
+def assert_arial(pg, sel):
+    bad = pg.evaluate("""(sel) => Array.from(document.querySelectorAll(sel + ' label, ' + sel + ' input, ' + sel + ' textarea, ' + sel + ' button, ' + sel + ' h2, ' + sel + ' h3, ' + sel + ' p'))
+        .map(e => [e.tagName, getComputedStyle(e).fontFamily, getComputedStyle(e).textTransform])
+        .filter(x => !/Arial/.test(x[1]) || x[2] === 'uppercase')""", sel)
+    assert not bad, "theme đè phông: " + str(bad[:5])
+
 def main():
     errors = []
     with sync_playwright() as p:
@@ -106,6 +115,7 @@ def main():
         app = pg.locator(".show #ts-voucher-app")
         assert "Tết 2027" in app.inner_text() and "Giảm 20%" in app.inner_text(), app.inner_text()
         assert app.locator("select[name=channel]").count() == 0, "link kênh cố định → không hỏi kênh"
+        assert_arial(pg, ".show #ts-voucher-app")
         app.locator("input[name=name]").fill("Nguyễn Văn An")
         app.locator("input[name=phone]").fill("0901 23")
         app.locator("button[type=submit]").click(); pg.wait_for_timeout(200)
@@ -172,6 +182,7 @@ def main():
         app.locator("[data-tab=campaigns]").click()
         app.locator('[data-act="new-c"]').click()
         m = pg.locator(".modal")
+        assert_arial(pg, ".show #ts-voucher-admin")
         m.locator("input[name=code]").fill("he27"); m.locator("input[name=name]").fill("Hè 2027")
         m.locator("textarea[name=offer]").fill("Tặng 1 ly nước")
         m.locator("[data-ok]").click(); pg.wait_for_timeout(500)

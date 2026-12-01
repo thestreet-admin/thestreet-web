@@ -2,6 +2,11 @@
    Màu thương hiệu: xanh #005034, vàng #FCB813, đỏ #DA2430, đen #000000 */
 #ts-voucher-admin{--g:#005034;--g2:#003322;--gl:#F0F7F3;--gm:#D6E8DE;--y:#FCB813;--yl:#FFF1CC;--r:#DA2430;--rl:#fdecec;--ink:#000;--mut:#66756d;--line:#e1e9e4;
   font-family:Arial,Helvetica,sans-serif;color:var(--ink);background:var(--gl);min-height:85vh;padding:16px;box-sizing:border-box;font-size:14px;line-height:1.45;text-align:left;position:relative}
+/* Theme WordPress/Elementor hay áp phông riêng (chữ đậm, hẹp) thẳng lên label, input, button, h1–h6 → khóa Arial cho mọi phần tử bên trong */
+#ts-voucher-admin,#ts-voucher-admin *{font-family:Arial,Helvetica,sans-serif!important;text-transform:none;letter-spacing:normal;font-style:normal}
+#ts-voucher-admin input,#ts-voucher-admin select,#ts-voucher-admin textarea,#ts-voucher-admin button{line-height:1.35}
+#ts-voucher-admin label{font-weight:700}
+#ts-voucher-admin code,#ts-voucher-admin code *{font-family:"Courier New",Consolas,monospace!important}
 #ts-voucher-admin *{box-sizing:border-box}
 #ts-voucher-admin .wrap,#ts-voucher-admin .login,#ts-voucher-admin .modal{color:var(--ink)}
 #ts-voucher-admin .wrap{max-width:1100px;margin:0 auto}
