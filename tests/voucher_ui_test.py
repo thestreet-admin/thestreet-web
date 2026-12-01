@@ -35,13 +35,13 @@ def reset():
                              {"code": "tiktok", "name": "Livestream TikTok", "quota": 800, "active": True, "issued": 798},
                              {"code": "billboard", "name": "Bảng quảng cáo tòa nhà", "quota": 200, "active": True, "issued": 200}],
                          "pool": {"total": 1000, "unused": 2}, "claimed": 998, "quotaTotal": 1000}],
-             pageUrl="", calls=[], busy=0, claimed={})
+             pageUrl="", calls=[], busy=0, html=0, claimed={}, poolEmpty=False)
 def public_get(c):
     if not c: return {"ok": True, "campaigns": [{"code": x["code"], "name": x["name"]} for x in S["campaigns"] if x["status"] == "open"]}
     x = next((x for x in S["campaigns"] if x["code"] == c.upper()), None)
     if not x: return {"ok": False, "code": "NOT_FOUND", "error": "Không tìm thấy"}
-    return {"ok": True, "campaign": {k: x[k] for k in ("code", "name", "offer", "howto", "opensAt", "closesAt", "status")},
-            "channels": [{"code": k["code"], "name": k["name"], "soldOut": k["issued"] >= k["quota"]} for k in x["channels"] if k["active"]]}
+    return {"ok": True, "campaign": {k: x[k] for k in ("code", "name", "offer", "howto", "opensAt", "closesAt", "status")}, "poolEmpty": S["poolEmpty"],
+            "channels": [{"code": k["code"], "name": k["name"], "soldOut": S["poolEmpty"] or k["issued"] >= k["quota"]} for k in x["channels"] if k["active"]]}
 def api(route):
     req = route.request
     if req.method == "GET":
@@ -51,8 +51,15 @@ def api(route):
     b = json.loads(req.post_data or "{}"); a = b.get("action"); S["calls"].append(b)
     r = {"result": "success"}
     c = S["campaigns"][0] if S["campaigns"] else None
+    if a == "claim" and S["html"] > 0:      # Google từ chối vì quá 30 lượt cùng lúc → trang lỗi HTML
+        S["html"] -= 1
+        if b["phone"] not in S["claimed"] and S.get("html_commits"):   # lần này thực ra đã cấp mã nhưng phản hồi bị mất
+            S["claimed"][b["phone"]] = "TS-%04d" % (len(S["claimed"]) + 1)
+        return route.fulfill(status=429, content_type="text/html", body="<!DOCTYPE html><html><body>Too many</body></html>")
     if a == "claim":
-        if S["busy"] > 0:
+        if S.get("pool_out"):
+            r = {"result": "error", "code": "SOLD_OUT", "scope": "campaign", "error": "Rất tiếc, mã ưu đãi của chương trình đã được nhận hết."}
+        elif S["busy"] > 0:
             S["busy"] -= 1; r = {"result": "error", "code": "BUSY", "error": "bận"}
         elif b["phone"] in S["claimed"]:
             r = {"result": "success", "voucher": S["claimed"][b["phone"]], "name": b["name"], "already": True, "campaign": public_get("TET27")["campaign"]}
@@ -150,7 +157,39 @@ def main():
         pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=TET27&k=tiktok")
         app = pg.locator(".show #ts-voucher-app")
         assert "đã được nhận hết" in app.inner_text(), "TikTok đã đủ 800"
+        assert app.locator("button[type=submit]").inner_text() == "XEM LẠI MÃ ĐÃ NHẬN", "hết mã → nút chỉ để xem lại"
         pg.close()
+
+        # ===== 2b. Đông người: Google trả trang lỗi 2 lần (lần 2 thực ra đã cấp mã) → tự xếp hàng, hiện đúng mã, báo "Chúc mừng" =====
+        S["quota_bump"] = True
+        for x in S["campaigns"][0]["channels"]: x["quota"] = 900
+        S["html"] = 2; S["html_commits"] = True
+        pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=TET27&k=tiktok")
+        app = pg.locator(".show #ts-voucher-app")
+        app.locator("input[name=name]").fill("Chi"); app.locator("input[name=phone]").fill("0987654321"); app.locator("input[name=agree]").check()
+        app.locator("button[type=submit]").click(); pg.wait_for_timeout(500)
+        assert "xếp hàng" in app.inner_text(), app.inner_text()
+        pg.wait_for_timeout(6000)
+        t = app.inner_text()
+        assert "Chúc mừng Chi" in t and app.locator(".tsv-code").count() == 1, t
+        pg.close(); S["html_commits"] = False
+
+        # ===== 2c. Hết kho: mở link thấy ngay, bấm thì báo hết; lúc đang điền mà kho hết thì báo hết cả chiến dịch =====
+        S["poolEmpty"] = True
+        pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=TET27")
+        app = pg.locator(".show #ts-voucher-app")
+        assert "đã được nhận hết" in app.inner_text() and app.locator("select[name=channel]").count() == 0
+        assert app.locator("button[type=submit]").inner_text() == "XEM LẠI MÃ ĐÃ NHẬN"
+        pg.close(); S["poolEmpty"] = False
+        S["pool_out"] = True
+        pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=TET27&k=tiktok")
+        app = pg.locator(".show #ts-voucher-app")
+        assert app.locator("button[type=submit]").inner_text() == "NHẬN MÃ ƯU ĐÃI"
+        app.locator("input[name=name]").fill("Dũng"); app.locator("input[name=phone]").fill("0377777777"); app.locator("input[name=agree]").check()
+        app.locator("button[type=submit]").click(); pg.wait_for_timeout(600)
+        t = app.inner_text()
+        assert "của chương trình đã được nhận hết" in t and app.locator("button[type=submit]").inner_text() == "XEM LẠI MÃ ĐÃ NHẬN", t
+        pg.close(); S["pool_out"] = False
         pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=KHONGCO")
         assert "Không tìm thấy chương trình" in pg.locator(".show #ts-voucher-app").inner_text()
         pg.close()
