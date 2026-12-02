@@ -13,6 +13,8 @@
 #ts-voucher-admin h3{margin:0;color:var(--g);font-size:17px}
 #ts-voucher-admin .brand{font-weight:900;font-size:22px;color:var(--g);letter-spacing:3px}
 #ts-voucher-admin .brand small{display:block;font-size:10px;color:var(--r);letter-spacing:3px;font-weight:700}
+#ts-voucher-admin .brand .logo{display:block;height:40px;width:auto;margin-bottom:4px}
+#ts-voucher-admin .login .brand .logo{height:auto;width:100%;max-width:260px;margin:0 auto 6px}
 #ts-voucher-admin .top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#fff;border-radius:14px;padding:14px 18px;margin-bottom:12px;border-bottom:4px solid var(--y)}
 #ts-voucher-admin .right,#ts-voucher-admin .btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #ts-voucher-admin .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
