@@ -23,7 +23,8 @@ def elementor(w):
 def serve_repo(route):
     path = route.request.url[len(PAGES):].split("?")[0]
     f = ROOT / path
-    if not f.is_file(): return route.fulfill(status=404, body="not found")
+    if not f.is_file() or (path.endswith("logo.png") and S.get("no_logo")): return route.fulfill(status=404, body="not found")
+    if path.endswith(".png"): return route.fulfill(status=200, content_type="image/png", body=f.read_bytes())
     route.fulfill(status=200, content_type="text/css" if path.endswith(".css") else "application/javascript", body=f.read_text(encoding="utf-8"))
 
 # ---------- server giả lập ----------
@@ -123,6 +124,9 @@ def main():
         assert "Tết 2027" in app.inner_text() and "Giảm 20%" in app.inner_text(), app.inner_text()
         assert app.locator("select[name=channel]").count() == 0, "link kênh cố định → không hỏi kênh"
         assert_arial(pg, ".show #ts-voucher-app")
+        logo_ok = pg.evaluate("() => { const i = document.querySelector('.show #ts-voucher-app .tsv-logo'); return !!i && i.complete && i.naturalWidth > 0 }")
+        assert logo_ok, "logo trang khách không hiển thị"
+        assert "ƯU ĐÃI DÀNH CHO BẠN" not in app.inner_text(), "đã bỏ dòng chữ vàng"
         app.locator("input[name=name]").fill("Nguyễn Văn An")
         app.locator("input[name=phone]").fill("0901 23")
         app.locator("button[type=submit]").click(); pg.wait_for_timeout(200)
@@ -190,6 +194,10 @@ def main():
         t = app.inner_text()
         assert "của chương trình đã được nhận hết" in t and app.locator("button[type=submit]").inner_text() == "XEM LẠI MÃ ĐÃ NHẬN", t
         pg.close(); S["pool_out"] = False
+        S["no_logo"] = True     # không tải được logo → hiện chữ THE STREET
+        pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=TET27&k=billboard")
+        assert pg.locator(".show #ts-voucher-app .tsv-brand").inner_text() == "THE STREET" and pg.locator(".show #ts-voucher-app .tsv-logo").count() == 0
+        pg.close(); S["no_logo"] = False
         pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=KHONGCO")
         assert "Không tìm thấy chương trình" in pg.locator(".show #ts-voucher-app").inner_text()
         pg.close()
@@ -205,6 +213,7 @@ def main():
         roots = pg.locator("#ts-voucher-admin")
         assert roots.nth(0).inner_html() == "", "khung ẩn của Elementor bị bỏ trống"
         app = pg.locator(".show #ts-voucher-admin")
+        assert pg.evaluate("() => { const i = document.querySelector('.show #ts-voucher-admin .brand .logo'); return !!i && i.complete && i.naturalWidth > 0 }"), "logo trang đăng nhập quản trị"
         app.locator("input[name=pw]").fill("sai"); app.locator("button[type=submit]").click(); pg.wait_for_timeout(400)
         assert "Mật khẩu không đúng" in app.inner_text()
         app.locator("input[name=pw]").fill("pw"); app.locator("button[type=submit]").click(); pg.wait_for_timeout(600)

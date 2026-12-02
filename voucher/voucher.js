@@ -26,6 +26,10 @@
   if (!root || root.getAttribute("data-ts-init")) return;
   root.setAttribute("data-ts-init", "1");
   const API_URL = root.getAttribute("data-api") || API_URL_DEFAULT;
+  // Logo nằm cạnh file JS trên GitHub Pages (voucher/logo.png); không tải được thì hiện chữ THE STREET
+  let LOGO_URL = "";
+  try { LOGO_URL = new URL("logo.png", scriptEl.src).href; } catch (e) { LOGO_URL = ""; }
+  let logoFailed = !LOGO_URL;
 
   const params = new URLSearchParams(window.location.search);
   let st = {
@@ -70,7 +74,9 @@
 
   /* ======================= GIAO DIỆN ======================= */
   function shell(inner) {
-    return '<div class="tsv-card"><div class="tsv-head"><div class="tsv-brand">THE STREET</div><div class="tsv-sub">ƯU ĐÃI DÀNH CHO BẠN</div></div>' +
+    const brand = logoFailed ? '<div class="tsv-brand">THE STREET</div>'
+      : '<img class="tsv-logo" src="' + esc(LOGO_URL) + '" alt="THE STREET" width="640" height="155">';
+    return '<div class="tsv-card"><div class="tsv-head">' + brand + '</div>' +
       '<div class="tsv-body">' + inner + '</div></div>';
   }
   function campaignBlock(c) {
@@ -132,6 +138,8 @@
   }
 
   function bind() {
+    const logo = root.querySelector(".tsv-logo");
+    if (logo) logo.addEventListener("error", () => { logoFailed = true; const d = document.createElement("div"); d.className = "tsv-brand"; d.textContent = "THE STREET"; logo.replaceWith(d); });
     const f = $(".tsv-form");
     if (f) {
       f.addEventListener("input", e => { const t = e.target; if (t.name === "name" || t.name === "phone") st[t.name] = t.value; });

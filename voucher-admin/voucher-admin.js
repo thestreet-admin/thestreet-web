@@ -30,6 +30,17 @@
   let root = pickRoot();
   if (!root) { window.__tsVAdminStarted = false; return; }
   const API_URL = root.getAttribute("data-api") || API_URL_DEFAULT;
+  // Logo dùng chung với trang khách: voucher/logo.png (cùng thư mục cha với voucher-admin/)
+  let LOGO_URL = "";
+  try { LOGO_URL = new URL("../voucher/logo.png", document.currentScript.src).href; } catch (e) { LOGO_URL = ""; }
+  let logoFailed = !LOGO_URL;
+  function brandHtml() {
+    return '<div class="brand">' + (logoFailed ? "THE STREET" : '<img class="logo" src="' + esc(LOGO_URL) + '" alt="THE STREET" width="640" height="155">') + '<small>QUẢN TRỊ VOUCHER</small></div>';
+  }
+  function bindLogo() {
+    const img = $(".brand .logo");
+    if (img) img.addEventListener("error", () => { logoFailed = true; img.replaceWith(document.createTextNode("THE STREET")); });
+  }
   function claimRoot(el) {
     allRoots().forEach(o => { if (o !== el) { o.removeAttribute("data-init"); o.innerHTML = ""; } });
     el.setAttribute("data-init", "1");
@@ -127,10 +138,11 @@
 
   /* ============================== ĐĂNG NHẬP ============================== */
   function renderLogin(msg) {
-    root.innerHTML = '<div class="login"><div class="brand">THE STREET<small>QUẢN TRỊ VOUCHER</small></div>' +
+    root.innerHTML = '<div class="login">' + brandHtml() +
       '<form><input type="password" name="pw" placeholder="Mật khẩu quản trị" autocomplete="current-password">' +
       (msg ? '<div class="m-err" style="display:block">' + esc(msg) + '</div>' : "") +
       '<button class="btn pri" type="submit">Đăng nhập</button></form></div>';
+    bindLogo();
     const f = $("form");
     f.addEventListener("submit", async e => {
       e.preventDefault();
@@ -150,10 +162,11 @@
   /* ============================== KHUNG CHÍNH ============================== */
   const TABS = [["campaigns", "Chiến dịch & kênh"], ["claims", "Khách đã nhận"], ["log", "Nhật ký"], ["settings", "Cài đặt"]];
   function render() {
-    root.innerHTML = '<div class="wrap"><div class="top"><div class="brand">THE STREET<small>QUẢN TRỊ VOUCHER</small></div>' +
+    root.innerHTML = '<div class="wrap"><div class="top">' + brandHtml() +
       '<div class="right"><button class="btn" data-act="refresh">↻ Tải lại</button><button class="btn" data-act="logout">Đăng xuất</button></div></div>' +
       '<div class="tabs">' + TABS.map(t => '<button class="tab' + (t[0] === tab ? " on" : "") + '" data-tab="' + t[0] + '">' + t[1] + '</button>').join("") + '</div>' +
       '<div id="tsv-main"></div></div>';
+    bindLogo();
     $$("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.getAttribute("data-tab"); ssSet("ts_vadmin_tab", tab); render(); }));
     $('[data-act="logout"]').addEventListener("click", () => logout(false));
     $('[data-act="refresh"]').addEventListener("click", () => run(async () => { claims = null; claimsFor = undefined; logs = null; await boot(); }));
