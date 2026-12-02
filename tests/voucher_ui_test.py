@@ -109,6 +109,13 @@ def assert_arial(pg, sel):
         .filter(x => !/Arial/.test(x[1]) || x[2] === 'uppercase')""", sel)
     assert not bad, "theme đè phông: " + str(bad[:5])
 
+def make_png(w, h, rgb):
+    """Ảnh PNG một màu, không cần thư viện ngoài (máy kiểm thử trên GitHub không có PIL)."""
+    import zlib, struct
+    raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+    def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+
 def main():
     errors = []
     with sync_playwright() as p:
@@ -251,9 +258,7 @@ def main():
         assert_arial(pg, ".show #ts-voucher-admin")
         m.locator("input[name=code]").fill("he27"); m.locator("input[name=name]").fill("Hè 2027")
         m.locator("textarea[name=offer]").fill("Tặng 1 ly nước")
-        from PIL import Image
-        Image.new("RGB", (2400, 800), (0, 80, 52)).save("/tmp/banner_test.png")
-        m.locator("[data-bn-file]").set_input_files("/tmp/banner_test.png"); pg.wait_for_timeout(1500)
+        m.locator("[data-bn-file]").set_input_files({"name": "banner.png", "mimeType": "image/png", "buffer": make_png(2400, 800, (0, 80, 52))}); pg.wait_for_timeout(1500)
         assert "1200×400" in m.inner_text() and m.locator("[data-bn-box] img").count() == 1, m.inner_text()
         m.locator("[data-ok]").click(); pg.wait_for_timeout(500)
         sv = [c for c in S["calls"] if c["action"] == "admin.campaigns.save"][-1]["campaign"]
