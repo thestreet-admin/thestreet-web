@@ -41,7 +41,7 @@ def public_get(c):
     if not c: return {"ok": True, "campaigns": [{"code": x["code"], "name": x["name"]} for x in S["campaigns"] if x["status"] == "open"]}
     x = next((x for x in S["campaigns"] if x["code"] == c.upper()), None)
     if not x: return {"ok": False, "code": "NOT_FOUND", "error": "Không tìm thấy"}
-    return {"ok": True, "campaign": {k: x[k] for k in ("code", "name", "offer", "howto", "opensAt", "closesAt", "status")}, "poolEmpty": S["poolEmpty"],
+    return {"ok": True, "campaign": dict({k: x[k] for k in ("code", "name", "offer", "howto", "opensAt", "closesAt", "status")}, banner=S.get("banners", {}).get(x["code"], "")), "poolEmpty": S["poolEmpty"],
             "channels": [{"code": k["code"], "name": k["name"], "soldOut": S["poolEmpty"] or k["issued"] >= k["quota"]} for k in x["channels"] if k["active"]]}
 def api(route):
     req = route.request
@@ -76,7 +76,9 @@ def api(route):
     elif b.get("token") != "a" * 64: r = {"result": "error", "code": "AUTH", "error": "hết hạn"}
     elif a == "admin.bootstrap": r = {"result": "success", "campaigns": S["campaigns"], "pageUrl": S["pageUrl"]}
     elif a == "admin.campaigns.save":
-        v = b["campaign"]; S["campaigns"].append(dict(v, status="open", channels=[], pool={"total": 0, "unused": 0}, claimed=0, quotaTotal=0))
+        v = b["campaign"]; old = next((x for x in S["campaigns"] if v.get("originalCode") and x["code"] == v["originalCode"]), None)
+        if old: old.update({k: v[k] for k in v if k != "originalCode"})
+        else: S["campaigns"].append(dict(v, status="open", channels=[], pool={"total": 0, "unused": 0}, claimed=0, quotaTotal=0))
         r = {"result": "success", "campaigns": S["campaigns"]}
     elif a == "admin.channels.save":
         x = next(x for x in S["campaigns"] if x["code"] == b["campaign"]); x["channels"].append(dict(b["channel"], issued=0))
@@ -87,6 +89,12 @@ def api(route):
     elif a == "admin.claims.list":
         r = {"result": "success", "claims": [{"time": 1830000000000, "campaign": "TET27", "channel": "tiktok", "channelName": "Livestream TikTok", "name": "Nguyễn <b>An</b>", "phone": "0901234567", "code": "TS-0001"},
                                              {"time": 1830000000000, "campaign": "TET27", "channel": "billboard", "channelName": "Bảng QC", "name": "Lê Bình", "phone": "0912345678", "code": "TS-0002"}]}
+    elif a == "admin.banner.get": r = {"result": "success", "banner": S.get("banners", {}).get(b["campaign"], "")}
+    elif a == "admin.banner.save":
+        S.setdefault("banners", {})[b["campaign"]] = b["data"]
+        for x in S["campaigns"]:
+            if x["code"] == b["campaign"]: x["hasBanner"] = bool(b["data"])
+        r = {"result": "success", "campaigns": S["campaigns"]}
     elif a == "admin.settings.save": S["pageUrl"] = b["pageUrl"]; r = {"result": "success", "pageUrl": b["pageUrl"]}
     elif a == "admin.log.list": r = {"result": "success", "logs": [{"time": 1830000000000, "username": "admin", "action": "Nhập mã", "target": "TET27", "detail": "1000 mã"}]}
     elif a == "admin.logout": pass
@@ -127,6 +135,7 @@ def main():
         logo_ok = pg.evaluate("() => { const i = document.querySelector('.show #ts-voucher-app .tsv-logo'); return !!i && i.complete && i.naturalWidth > 0 }")
         assert logo_ok, "logo trang khách không hiển thị"
         assert "ƯU ĐÃI DÀNH CHO BẠN" not in app.inner_text(), "đã bỏ dòng chữ vàng"
+        assert app.locator(".tsv-banner").count() == 0, "chưa có banner thì không hiện"
         app.locator("input[name=name]").fill("Nguyễn Văn An")
         app.locator("input[name=phone]").fill("0901 23")
         app.locator("button[type=submit]").click(); pg.wait_for_timeout(200)
@@ -198,6 +207,15 @@ def main():
         pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=TET27&k=billboard")
         assert pg.locator(".show #ts-voucher-app .tsv-brand").inner_text() == "THE STREET" and pg.locator(".show #ts-voucher-app .tsv-logo").count() == 0
         pg.close(); S["no_logo"] = False
+        S.setdefault("banners", {})["TET27"] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=TET27&k=billboard")
+        order = pg.evaluate("() => Array.from(document.querySelectorAll('.show #ts-voucher-app .tsv-body > *')).slice(0,2).map(e => e.className)")
+        assert order == ["tsv-banner", "tsv-title"], order
+        pg.close()
+        S["banners"]["TET27"] = "javascript:alert(1)"      # dữ liệu lạ → không hiện
+        pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=TET27&k=billboard")
+        assert pg.locator(".show #ts-voucher-app .tsv-banner").count() == 0
+        pg.close(); S["banners"]["TET27"] = ""
         pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=KHONGCO")
         assert "Không tìm thấy chương trình" in pg.locator(".show #ts-voucher-app").inner_text()
         pg.close()
@@ -233,11 +251,26 @@ def main():
         assert_arial(pg, ".show #ts-voucher-admin")
         m.locator("input[name=code]").fill("he27"); m.locator("input[name=name]").fill("Hè 2027")
         m.locator("textarea[name=offer]").fill("Tặng 1 ly nước")
+        from PIL import Image
+        Image.new("RGB", (2400, 800), (0, 80, 52)).save("/tmp/banner_test.png")
+        m.locator("[data-bn-file]").set_input_files("/tmp/banner_test.png"); pg.wait_for_timeout(1500)
+        assert "1200×400" in m.inner_text() and m.locator("[data-bn-box] img").count() == 1, m.inner_text()
         m.locator("[data-ok]").click(); pg.wait_for_timeout(500)
         sv = [c for c in S["calls"] if c["action"] == "admin.campaigns.save"][-1]["campaign"]
         assert sv["code"] == "HE27" and sv["active"] is True and sv["offer"] == "Tặng 1 ly nước", sv
+        bs = [c for c in S["calls"] if c["action"] == "admin.banner.save"][-1]
+        assert bs["campaign"] == "HE27" and bs["data"].startswith("data:image/jpeg;base64,") and len(bs["data"]) <= 95000, (bs["campaign"], bs["data"][:40], len(bs["data"]))
         assert pg.locator(".modal").count() == 0
         card = app.locator('.camp[data-c="HE27"]')
+        assert "Có ảnh banner" in card.inner_text()
+        # Mở lại: thấy ảnh hiện tại, xóa ảnh
+        card.locator('[data-act="edit-c"]').click(); pg.wait_for_timeout(500)
+        m = pg.locator(".modal")
+        assert m.locator("[data-bn-box] img").count() == 1, "hiện ảnh đang dùng"
+        m.locator("[data-bn-del]").click(); m.locator("[data-ok]").click(); pg.wait_for_timeout(500)
+        assert [c for c in S["calls"] if c["action"] == "admin.banner.save"][-1]["data"] == ""
+        assert "Có ảnh banner" not in card.inner_text()
+        S["banners"]["HE27"] = bs["data"]; S["campaigns"][-1]["hasBanner"] = True
         assert "Kho còn thiếu" not in card.inner_text()
         # Thêm kênh: mã tự gợi ý từ tên
         card.locator('[data-act="new-k"]').click()

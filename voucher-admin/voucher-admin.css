@@ -72,6 +72,11 @@
 #ts-voucher-admin .m-err{display:none;background:var(--rl);color:var(--r);padding:8px 10px;border-radius:8px;margin-top:8px}
 #ts-voucher-admin .m-err-inline{color:var(--r);font-size:12px}
 #ts-voucher-admin .modal-b input[type=file]{margin-bottom:8px}
+#ts-voucher-admin .bn{border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+#ts-voucher-admin .bn-box{margin:8px 0;background:var(--gl);border:1.5px dashed #c9d8cf;border-radius:10px;min-height:70px;display:flex;align-items:center;justify-content:center;padding:8px}
+#ts-voucher-admin .bn-box img{display:block;max-width:100%;max-height:220px;border-radius:8px}
+#ts-voucher-admin .frm label.bn-pick{display:inline-block;cursor:pointer;margin:0;font-weight:700}
+#ts-voucher-admin .frm label.bn-pick input{display:none!important}
 #ts-voucher-admin .qr{text-align:center}
 #ts-voucher-admin .qr img{width:260px;max-width:100%;image-rendering:pixelated}
 #ts-voucher-admin .qr .muted{word-break:break-all;margin-top:8px}

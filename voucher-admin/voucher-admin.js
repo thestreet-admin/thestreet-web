@@ -192,7 +192,7 @@
       const lack = remainQuota - c.pool.unused;
       h += '<div class="card camp" data-c="' + esc(c.code) + '">' +
         '<div class="card-h"><div><h3>' + esc(c.name) + ' <span class="badge ' + s[1] + '">' + s[0] + '</span></h3>' +
-        '<div class="muted">Mã: <b>' + esc(c.code) + '</b> · ' + (c.opensAt ? fmtDate(c.opensAt) : "Mở ngay") + ' → ' + (c.closesAt ? fmtDate(c.closesAt) : "không giới hạn") + '</div></div>' +
+        '<div class="muted">Mã: <b>' + esc(c.code) + '</b> · ' + (c.opensAt ? fmtDate(c.opensAt) : "Mở ngay") + ' → ' + (c.closesAt ? fmtDate(c.closesAt) : "không giới hạn") + (c.hasBanner ? " · 🖼 Có ảnh banner" : "") + '</div></div>' +
         '<div class="btns"><button class="btn sm" data-act="edit-c">Sửa</button><button class="btn sm" data-act="import">Nhập mã</button>' +
         '<button class="btn sm" data-act="claims-c">Khách đã nhận</button><button class="btn sm danger" data-act="del-c">Xóa</button></div></div>' +
         '<div class="stats">' +
@@ -255,8 +255,27 @@
       '<label>Hướng dẫn sử dụng mã (hiện sau khi nhận mã)<textarea name="howto" maxlength="2000" placeholder="Đưa mã cho thu ngân khi thanh toán. Áp dụng tại mọi chi nhánh.">' + esc(c ? c.howto : "") + '</textarea></label>' +
       '<label>Ghi chú nội bộ<textarea name="note" maxlength="1000">' + esc(c ? c.note : "") + '</textarea></label>' +
       '<label class="chk"><input name="active" type="checkbox"' + (!c || c.active ? " checked" : "") + '> Đang chạy (bỏ tick = tạm dừng, khách mới không nhận được mã)</label>' +
+      '<div class="bn"><b>Ảnh banner</b> <span class="muted">(hiện phía trên tên chiến dịch ở trang khách — nên dùng ảnh ngang, khoảng 1200×400)</span>' +
+      '<div class="bn-box" data-bn-box>' + (c && c.hasBanner ? '<span class="muted">⏳ Đang tải ảnh hiện tại...</span>' : '<span class="muted">Chưa có ảnh</span>') + '</div>' +
+      '<div class="bar"><label class="btn sm bn-pick">Chọn ảnh…<input type="file" accept="image/jpeg,image/png,image/webp" data-bn-file hidden></label>' +
+      '<button type="button" class="btn sm danger" data-bn-del' + (c && c.hasBanner ? "" : " hidden") + '>Xóa ảnh</button><span class="muted" data-bn-info></span></div></div>' +
       '<div class="m-err"></div></form>',
       '<button class="btn" data-close>Hủy</button><button class="btn pri" data-ok>Lưu</button>');
+    // Ảnh banner: undefined = không đổi, "" = xóa, data URL = ảnh mới (đã nén)
+    let bannerNew;
+    const box = md.querySelector("[data-bn-box]"), info = md.querySelector("[data-bn-info]"), del = md.querySelector("[data-bn-del]");
+    const showBanner = src => { box.innerHTML = src ? '<img src="' + esc(src) + '" alt="Ảnh banner">' : '<span class="muted">Chưa có ảnh</span>'; del.hidden = !src; };
+    if (c && c.hasBanner) api("admin.banner.get", { campaign: c.code }).then(d => { if (bannerNew === undefined) showBanner(d.banner); }).catch(() => { box.innerHTML = '<span class="muted">Không tải được ảnh hiện tại</span>'; });
+    md.querySelector("[data-bn-file]").addEventListener("change", e => run(async () => {
+      const file = e.target.files[0]; e.target.value = "";
+      if (!file) return;
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast("Chỉ nhận ảnh JPG, PNG hoặc WebP.", true);
+      info.textContent = "⏳ Đang nén ảnh...";
+      const r = await compressImage(file);
+      bannerNew = r.data; showBanner(r.data);
+      info.textContent = r.w + "×" + r.h + " px · " + Math.round(r.data.length * 0.75 / 1024) + " KB — bấm Lưu để cập nhật";
+    }));
+    del.addEventListener("click", () => { bannerNew = ""; showBanner(""); info.textContent = "Ảnh sẽ bị xóa khi bấm Lưu"; });
     md.querySelector("[data-ok]").addEventListener("click", async () => {
       const f = md.querySelector("form");
       const v = { originalCode: c ? c.code : "", code: f.code.value.trim().toUpperCase(), name: f.name.value.trim(), opensAt: fromInput(f.opensAt.value), closesAt: fromInput(f.closesAt.value),
@@ -264,8 +283,36 @@
       if (!/^[A-Z0-9-]{2,20}$/.test(v.code)) return modalErr("Mã chiến dịch gồm 2–20 ký tự chữ không dấu, số hoặc dấu gạch ngang.");
       if (!v.name) return modalErr("Vui lòng nhập tên chiến dịch.");
       if (v.opensAt && v.closesAt && v.closesAt <= v.opensAt) return modalErr("Thời gian đóng phải sau thời gian mở.");
-      try { await api("admin.campaigns.save", { campaign: v }); closeModal(); toast("Đã lưu chiến dịch"); renderTab(); } catch (e) { modalErr(e.message); }
+      try { await api("admin.campaigns.save", { campaign: v }); } catch (e) { return modalErr(e.message); }
+      if (bannerNew !== undefined) {
+        try { await api("admin.banner.save", { campaign: v.code, data: bannerNew }); }
+        catch (e) { closeModal(); renderTab(); return toast("Đã lưu chiến dịch nhưng chưa lưu được ảnh: " + e.message, true); }
+      }
+      closeModal(); toast("Đã lưu chiến dịch"); renderTab();
     });
+  }
+
+  // Nén ảnh ở trình duyệt: rộng tối đa 1200 px, JPEG, giảm chất lượng/kích thước tới khi ≤ 95.000 ký tự (~70 KB)
+  const BANNER_MAX_CHARS = 95000;
+  function loadImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Không đọc được ảnh. Vui lòng chọn file khác.")); };
+      img.src = url;
+    });
+  }
+  async function compressImage(file) {
+    const img = await loadImage(file);
+    let w = Math.min(1200, img.naturalWidth), data = "", h = 0;
+    for (let round = 0; round < 6; round++) {
+      h = Math.max(1, Math.round(img.naturalHeight * w / img.naturalWidth));
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+      for (let q = 0.86; q >= 0.5; q -= 0.08) { data = cv.toDataURL("image/jpeg", q); if (data.length <= BANNER_MAX_CHARS) return { data, w, h }; }
+      w = Math.round(w * 0.8);
+    }
+    throw new Error("Ảnh quá lớn hoặc quá cao để làm banner. Vui lòng cắt ảnh theo chiều ngang rồi thử lại.");
   }
 
   function channelForm(c, k) {

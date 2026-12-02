@@ -80,7 +80,9 @@
       '<div class="tsv-body">' + inner + '</div></div>';
   }
   function campaignBlock(c) {
-    return '<h2 class="tsv-title">' + esc(c.name) + '</h2>' +
+    // Ảnh banner: data URL do server trả (chỉ nhận data:image/...), lỗi thì ẩn
+    const banner = /^data:image\/(jpeg|png|webp);base64,/.test(c.banner || "") ? '<img class="tsv-banner" src="' + esc(c.banner) + '" alt="">' : "";
+    return banner + '<h2 class="tsv-title">' + esc(c.name) + '</h2>' +
       (c.offer ? '<div class="tsv-offer">' + nl(c.offer) + '</div>' : "");
   }
   function notice(icon, title, text) {
@@ -138,6 +140,8 @@
   }
 
   function bind() {
+    const bn = root.querySelector(".tsv-banner");
+    if (bn) bn.addEventListener("error", () => bn.remove());
     const logo = root.querySelector(".tsv-logo");
     if (logo) logo.addEventListener("error", () => { logoFailed = true; const d = document.createElement("div"); d.className = "tsv-brand"; d.textContent = "THE STREET"; logo.replaceWith(d); });
     const f = $(".tsv-form");

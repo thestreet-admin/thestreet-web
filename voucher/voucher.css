@@ -14,6 +14,7 @@
 #ts-voucher-app .tsv-logo{display:block;width:82%;max-width:300px;height:auto;margin:0 auto}
 #ts-voucher-app .tsv-brand{color:var(--g);font-weight:900;font-size:28px;letter-spacing:4px}
 #ts-voucher-app .tsv-body{padding:22px 20px 24px}
+#ts-voucher-app .tsv-banner{display:block;width:100%;height:auto;border-radius:12px;margin:0 0 16px}
 #ts-voucher-app .tsv-title{margin:0 0 12px;color:var(--g);font-size:22px;text-align:center;line-height:1.3}
 #ts-voucher-app .tsv-offer{background:var(--yl);border:2px dashed var(--y);border-radius:12px;padding:12px 14px;text-align:center;font-weight:700;color:var(--g2);margin-bottom:18px}
 #ts-voucher-app .tsv-form label{display:block;font-weight:700;font-size:14px;color:var(--g2);margin-bottom:14px}
