@@ -210,6 +210,17 @@ def main():
         t = app.inner_text()
         assert "của chương trình đã được nhận hết" in t and app.locator("button[type=submit]").inner_text() == "XEM LẠI MÃ ĐÃ NHẬN", t
         pg.close(); S["pool_out"] = False
+        # Điện thoại: cột Elementor đệm 50px mỗi bên → khung voucher vẫn rộng gần hết màn hình, không cuộn ngang
+        for vw, pad in [(390, 50), (360, 20)]:
+            html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><section style="padding:0 %dpx;overflow:hidden"><div>%s</div></section></body></html>' % (pad, with_api(CUST, "ts-voucher-app"))
+            pgm = browser.new_page(viewport={"width": vw, "height": 800}, is_mobile=True, has_touch=True)
+            pgm.on("pageerror", lambda e: errors.append(str(e)))
+            pgm.route(PAGES + "**", serve_repo); pgm.route("https://script.google.com/**", api)
+            pgm.route("http://site.test/**", lambda r, h=html: r.fulfill(status=200, content_type="text/html; charset=utf-8", body=html))
+            pgm.goto("http://site.test/x?c=TET27&k=billboard"); pgm.wait_for_timeout(1200)
+            m = pgm.evaluate("() => { const c = document.querySelector('.tsv-card').getBoundingClientRect(); return { left: c.left, width: c.width, sw: document.documentElement.scrollWidth } }")
+            assert m["width"] >= vw - 24 and abs(m["left"] - 10) <= 2 and m["sw"] <= vw, (vw, pad, m)
+            pgm.close()
         S["no_logo"] = True     # không tải được logo → hiện chữ THE STREET
         pg = open_page(elementor(with_api(CUST, "ts-voucher-app")), "?c=TET27&k=billboard")
         assert pg.locator(".show #ts-voucher-app .tsv-brand").inner_text() == "THE STREET" and pg.locator(".show #ts-voucher-app .tsv-logo").count() == 0
